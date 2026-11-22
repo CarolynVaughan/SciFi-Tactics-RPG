@@ -12,6 +12,7 @@ namespace SciFiTacticsRPG.TitleScreen
         [SerializeField] private Button _newGameButton;
         [SerializeField] private Button _loadSaveButton;
         [SerializeField] private Button _settingsButton;
+        [SerializeField] private Button _quitButton;
 
         private bool _isProcessingInput;
 
@@ -30,6 +31,17 @@ namespace SciFiTacticsRPG.TitleScreen
             {
                 _settingsButton.interactable = false;
             }
+            if (_quitButton)
+            {
+                _quitButton.onClick.AddListener(HandleQuitClicked);
+                _quitButton.interactable = true;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_newGameButton) _newGameButton.onClick.RemoveAllListeners();
+            if (_quitButton) _quitButton.onClick.RemoveAllListeners();
         }
 
         /// <summary>
@@ -49,6 +61,22 @@ namespace SciFiTacticsRPG.TitleScreen
             {
                 _isProcessingInput = false;
             }
+        }
+
+        /// <summary>
+        /// Handles the Quit button being pressed
+        /// </summary>
+        private void HandleQuitClicked()
+        {
+            if (_isProcessingInput) return;
+
+            _isProcessingInput = true;
+
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
     }
 }
