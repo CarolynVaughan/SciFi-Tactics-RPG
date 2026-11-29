@@ -1,18 +1,22 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.Tilemaps;
 using UnityEngine.UI;
 
 namespace SciFiTacticsRPG.Battle
 {
     /// <summary>
-    /// 
+    /// Primary controller for UI and gameplay during battle sequences
     /// </summary>
     public class BattleController : MonoBehaviour
     {
-        [Tooltip("Parent transform for the tilemaps used for a battle")]
-        [SerializeField] private Transform _mapParent;
-
         [Tooltip("Database containing the information needed to play specific battles")] 
         [SerializeField] private BattleDatabase _battleDatabase;
+        [Tooltip("Parent transform for the tilemaps used for a battle")]
+        [SerializeField] private Transform _mapParent;
+        [Tooltip("Cursor used to show the currently selected map tile")]
+        [SerializeField] private GameObject _mapCursor;
 
         [Header("Menu")]
         [Tooltip("Button that opens or closes the menu")]
@@ -27,8 +31,23 @@ namespace SciFiTacticsRPG.Battle
         private bool _isMenuOpen;
         private bool _isExiting;
 
+        private Camera _mainCamera;
+        private Tilemap _battleMap;
+        private InputAction _pointerPressAction;
+        private InputAction _pointerPositionAction;
+
+        private void Awake()
+        {
+            _pointerPressAction = InputSystem.actions.FindAction("Gameplay/PointerPress");
+            if (_pointerPressAction == null) Debug.LogError($"Unable to find the pointer press gameplay input action in {nameof(BattleController)}.{nameof(Awake)}!");
+            _pointerPositionAction = InputSystem.actions.FindAction("Gameplay/PointerPosition");
+            if (_pointerPositionAction == null) Debug.LogError($"Unable to find UI point action in the default default input actions in {nameof(BattleController)}.{nameof(Awake)}!");
+        }
+
         private void Start()
         {
+            _mainCamera = Camera.main;
+
             GameController gameController = GameController.Instance;
             if (gameController == null)
             {
@@ -51,7 +70,13 @@ namespace SciFiTacticsRPG.Battle
             }
 
             BattleEntry battle = _battleDatabase.BattlesById[gameController.CurrentContentId];
-            Instantiate(battle.Map, _mapParent);
+            _battleMap = Instantiate(battle.Map, _mapParent);
+            if (battle.DeploymentPositions != null && battle.DeploymentPositions.Length > 0)
+            {
+                Vector2Int firstDeploymentPosition = battle.DeploymentPositions[0];
+                Vector3Int gridPosition = new Vector3Int(firstDeploymentPosition.x, firstDeploymentPosition.y, 0);
+                SetMapCursorToGridPosition(gridPosition);
+            }
 
             if (_menuButton)
             {
@@ -69,6 +94,22 @@ namespace SciFiTacticsRPG.Battle
             }
 
             if (_menuParent) _menuParent.SetActive(false);
+        }
+
+        private void OnEnable()
+        {
+            if (_pointerPressAction != null)
+            {
+                _pointerPressAction.started += HandlePointerPressStarted;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (_pointerPressAction != null)
+            {
+                _pointerPressAction.started -= HandlePointerPressStarted;
+            }
         }
 
         private void OnDestroy()
@@ -114,6 +155,41 @@ namespace SciFiTacticsRPG.Battle
             }
 
             gameController.ReturnToTitle();
+        }
+
+        /// <summary>
+        /// Handles detecting mouse clicks / touches on the tilemap
+        /// </summary>
+        private void HandlePointerPressStarted(InputAction.CallbackContext context)
+        {
+            // Ignore input if the menu is open
+            if (_isMenuOpen) return;
+
+            // Checks if we're over a clickable UI element and ignores the click / touch if we are
+            if (EventSystem.current.IsPointerOverGameObject()) return;
+
+            if (_pointerPositionAction != null)
+            {
+                Vector2 screenPosition = _pointerPositionAction.ReadValue<Vector2>();
+                Vector2 worldPosition = _mainCamera.ScreenToWorldPoint(screenPosition);
+                if (_battleMap != null)
+                {
+                    Vector3Int gridPosition = _battleMap.WorldToCell(worldPosition);
+                    SetMapCursorToGridPosition(gridPosition);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Moves the map cursor so that it is highlighting the specified grid position on the tile map
+        /// </summary>
+        /// <param name="gridPosition"></param>
+        private void SetMapCursorToGridPosition(Vector3Int gridPosition)
+        {
+            if (_mapCursor != null)
+            {
+                _mapCursor.transform.localPosition = new Vector3(gridPosition.x, gridPosition.y, gridPosition.z);
+            }
         }
     }
 }
